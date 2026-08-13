@@ -1,8 +1,24 @@
 """Click CLI for economic statistics."""
 
+from __future__ import annotations
+
+from pathlib import Path
+
 import click
 
 from database.db import get_session
+
+from plotting.economic_statistics import (
+    plot_gdp,
+    plot_gdp_growth,
+    plot_gdp_per_capita,
+    plot_gdp_per_capita_ppp,
+    plot_gdp_ppp,
+    plot_gni,
+    plot_gni_per_capita,
+    plot_gni_per_capita_ppp,
+    save_figure,
+)
 
 from queries.economic_statistic_queries import (
     create_economic_statistic,
@@ -19,7 +35,7 @@ from queries.economic_statistic_queries import (
 
 
 # ============================================================
-# Helpers
+# HELPERS
 # ============================================================
 
 def boundary():
@@ -59,7 +75,6 @@ def display_list(statistics):
         return
 
     for statistic in statistics:
-
         click.echo(
             f"{statistic.id:<6}"
             f"{statistic.country_iso3:<8}"
@@ -75,6 +90,7 @@ def display_list(statistics):
 @click.group(name="economic-statistic")
 def economic_statistic():
     """Manage country economic statistics."""
+
     pass
 
 
@@ -108,9 +124,7 @@ def create(
     """Create an economic statistic."""
 
     with get_session() as session:
-
         try:
-
             statistic = create_economic_statistic(
                 session,
                 country_iso3=iso3,
@@ -118,27 +132,19 @@ def create(
                 gdp_usd=gdp,
                 gdp_per_capita_usd=gdp_per_capita,
                 gdp_ppp_usd=gdp_ppp,
-                gdp_per_capita_ppp_usd=(
-                    gdp_per_capita_ppp
-                ),
+                gdp_per_capita_ppp_usd=gdp_per_capita_ppp,
                 gdp_growth_percent=gdp_growth,
                 gni_usd=gni,
                 gni_per_capita_usd=gni_per_capita,
-                gni_per_capita_ppp_usd=(
-                    gni_per_capita_ppp
-                ),
+                gni_per_capita_ppp_usd=gni_per_capita_ppp,
             )
 
         except ValueError as exc:
+            raise click.ClickException(str(exc))
 
-            raise click.ClickException(
-                str(exc)
-            )
-
-        click.echo(
-            f"Created economic statistic "
-            f"#{statistic.id}."
-        )
+    click.echo(
+        f"Created economic statistic #{statistic.id}."
+    )
 
 
 # ============================================================
@@ -151,14 +157,12 @@ def get(statistic_id):
     """Get an economic statistic by ID."""
 
     with get_session() as session:
-
         statistic = get_economic_statistic(
             session,
             statistic_id,
         )
 
         if statistic is None:
-
             raise click.ClickException(
                 f"Economic statistic "
                 f"{statistic_id} not found."
@@ -182,7 +186,6 @@ def list_command(limit):
     """List economic statistics."""
 
     with get_session() as session:
-
         statistics = list_economic_statistics(
             session,
             limit=limit,
@@ -202,7 +205,6 @@ def country(name, year):
     """Get statistics by country name."""
 
     with get_session() as session:
-
         result = get_by_country_name(
             session,
             name,
@@ -210,18 +212,14 @@ def country(name, year):
         )
 
         if result is None:
-
             raise click.ClickException(
                 f"No statistics found for "
                 f"country '{name}'."
             )
 
         if isinstance(result, list):
-
             display_list(result)
-
         else:
-
             display_statistic(result)
 
 
@@ -236,7 +234,6 @@ def iso3(iso3, year):
     """Get statistics by ISO3 country code."""
 
     with get_session() as session:
-
         result = get_by_iso3(
             session,
             iso3,
@@ -244,18 +241,14 @@ def iso3(iso3, year):
         )
 
         if result is None:
-
             raise click.ClickException(
                 f"No statistics found for "
                 f"ISO3 '{iso3.upper()}'."
             )
 
         if isinstance(result, list):
-
             display_list(result)
-
         else:
-
             display_statistic(result)
 
 
@@ -270,7 +263,6 @@ def iso2(iso2, year):
     """Get statistics by ISO2 country code."""
 
     with get_session() as session:
-
         result = get_by_iso2(
             session,
             iso2,
@@ -278,18 +270,14 @@ def iso2(iso2, year):
         )
 
         if result is None:
-
             raise click.ClickException(
                 f"No statistics found for "
                 f"ISO2 '{iso2.upper()}'."
             )
 
         if isinstance(result, list):
-
             display_list(result)
-
         else:
-
             display_statistic(result)
 
 
@@ -303,17 +291,14 @@ def year(year):
     """Get statistics for a year."""
 
     with get_session() as session:
-
         statistics = get_by_year(
             session,
             year,
         )
 
         if not statistics:
-
             raise click.ClickException(
-                f"No statistics found for "
-                f"{year}."
+                f"No statistics found for {year}."
             )
 
         display_list(statistics)
@@ -329,14 +314,12 @@ def latest(iso3):
     """Get the latest statistics for a country."""
 
     with get_session() as session:
-
         statistic = get_latest_by_iso3(
             session,
             iso3,
         )
 
         if statistic is None:
-
             raise click.ClickException(
                 f"No statistics found for "
                 f"'{iso3.upper()}'."
@@ -375,7 +358,6 @@ def update(
     """Update an economic statistic."""
 
     with get_session() as session:
-
         statistic = update_economic_statistic(
             session,
             statistic_id,
@@ -383,19 +365,14 @@ def update(
             gdp_usd=gdp,
             gdp_per_capita_usd=gdp_per_capita,
             gdp_ppp_usd=gdp_ppp,
-            gdp_per_capita_ppp_usd=(
-                gdp_per_capita_ppp
-            ),
+            gdp_per_capita_ppp_usd=gdp_per_capita_ppp,
             gdp_growth_percent=gdp_growth,
             gni_usd=gni,
             gni_per_capita_usd=gni_per_capita,
-            gni_per_capita_ppp_usd=(
-                gni_per_capita_ppp
-            ),
+            gni_per_capita_ppp_usd=gni_per_capita_ppp,
         )
 
         if statistic is None:
-
             raise click.ClickException(
                 f"Economic statistic "
                 f"{statistic_id} not found."
@@ -422,21 +399,18 @@ def delete(statistic_id, yes):
     """Delete an economic statistic."""
 
     with get_session() as session:
-
         statistic = get_economic_statistic(
             session,
             statistic_id,
         )
 
         if statistic is None:
-
             raise click.ClickException(
                 f"Economic statistic "
                 f"{statistic_id} not found."
             )
 
         if not yes:
-
             click.confirm(
                 f"Delete economic statistic "
                 f"#{statistic_id} "
@@ -454,3 +428,363 @@ def delete(statistic_id, yes):
             f"Deleted economic statistic "
             f"#{statistic_id}."
         )
+
+
+# ============================================================
+# PLOTTING GROUP
+# ============================================================
+
+@economic_statistic.group("plot")
+def plot():
+    """Plot economic statistics."""
+
+    pass
+
+
+# ============================================================
+# PLOTTING HELPER
+# ============================================================
+
+def _get_plot_data(
+    iso3: str,
+    start_year: int | None,
+    end_year: int | None,
+):
+    """
+    Fetch and filter economic statistics for plotting.
+    """
+
+    iso3 = iso3.strip().upper()
+
+    if (
+        start_year is not None
+        and end_year is not None
+        and start_year > end_year
+    ):
+        raise click.ClickException(
+            "Start year cannot be greater than end year."
+        )
+
+    with get_session() as session:
+        statistics = get_by_iso3(
+            session,
+            iso3,
+        )
+
+    if not statistics:
+        raise click.ClickException(
+            f"No economic statistics found "
+            f"for ISO3 '{iso3}'."
+        )
+
+    if start_year is not None:
+        statistics = [
+            statistic
+            for statistic in statistics
+            if statistic.year >= start_year
+        ]
+
+    if end_year is not None:
+        statistics = [
+            statistic
+            for statistic in statistics
+            if statistic.year <= end_year
+        ]
+
+    if not statistics:
+        raise click.ClickException(
+            f"No economic statistics found "
+            f"for '{iso3}' in the requested "
+            f"year range."
+        )
+
+    return statistics
+
+
+def _handle_plot(
+    plot_function,
+    *,
+    iso3: str,
+    start_year: int | None,
+    end_year: int | None,
+    save: str | None,
+    dpi: int,
+):
+    """
+    Common handler for economic-statistic plots.
+    """
+
+    statistics = _get_plot_data(
+        iso3,
+        start_year,
+        end_year,
+    )
+
+    figure = plot_function(
+        statistics,
+        country_name=iso3.upper(),
+        show=save is None,
+    )
+
+    if save:
+        filepath = Path(save)
+
+        filepath.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        save_figure(
+            figure,
+            str(filepath),
+            dpi=dpi,
+        )
+
+        click.echo(
+            f"Plot saved to: {filepath}"
+        )
+
+
+# ============================================================
+# COMMON PLOT OPTIONS
+# ============================================================
+
+def plot_options(function):
+    """Apply common plotting options."""
+
+    function = click.option(
+        "--dpi",
+        type=int,
+        default=300,
+        show_default=True,
+        help="Resolution when saving the plot.",
+    )(function)
+
+    function = click.option(
+        "--save",
+        type=click.Path(
+            dir_okay=False,
+            writable=True,
+        ),
+        help="Save the plot to a file instead of displaying it.",
+    )(function)
+
+    function = click.option(
+        "--end-year",
+        type=int,
+        help="Last year to include.",
+    )(function)
+
+    function = click.option(
+        "--start-year",
+        type=int,
+        help="First year to include.",
+    )(function)
+
+    function = click.option(
+        "--iso3",
+        required=True,
+        help="Country ISO3 code.",
+    )(function)
+
+    return function
+
+
+# ============================================================
+# GDP PLOT
+# ============================================================
+
+@plot.command("gdp")
+@plot_options
+def plot_gdp_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GDP over time."""
+
+    _handle_plot(
+        plot_gdp,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GDP PER CAPITA PLOT
+# ============================================================
+
+@plot.command("gdp-per-capita")
+@plot_options
+def plot_gdp_per_capita_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GDP per capita over time."""
+
+    _handle_plot(
+        plot_gdp_per_capita,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GDP PPP PLOT
+# ============================================================
+
+@plot.command("gdp-ppp")
+@plot_options
+def plot_gdp_ppp_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GDP at PPP over time."""
+
+    _handle_plot(
+        plot_gdp_ppp,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GDP PER CAPITA PPP PLOT
+# ============================================================
+
+@plot.command("gdp-per-capita-ppp")
+@plot_options
+def plot_gdp_per_capita_ppp_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GDP per capita at PPP over time."""
+
+    _handle_plot(
+        plot_gdp_per_capita_ppp,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GDP GROWTH PLOT
+# ============================================================
+
+@plot.command("gdp-growth")
+@plot_options
+def plot_gdp_growth_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GDP growth over time."""
+
+    _handle_plot(
+        plot_gdp_growth,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GNI PLOT
+# ============================================================
+
+@plot.command("gni")
+@plot_options
+def plot_gni_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GNI over time."""
+
+    _handle_plot(
+        plot_gni,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GNI PER CAPITA PLOT
+# ============================================================
+
+@plot.command("gni-per-capita")
+@plot_options
+def plot_gni_per_capita_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GNI per capita over time."""
+
+    _handle_plot(
+        plot_gni_per_capita,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# GNI PER CAPITA PPP PLOT
+# ============================================================
+
+@plot.command("gni-per-capita-ppp")
+@plot_options
+def plot_gni_per_capita_ppp_command(
+    iso3,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Plot GNI per capita at PPP over time."""
+
+    _handle_plot(
+        plot_gni_per_capita_ppp,
+        iso3=iso3,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
