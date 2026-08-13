@@ -1,8 +1,8 @@
 """
 Economic statistics plotting functions.
 
-This module is responsible only for transforming economic-statistic
-records into Matplotlib visualizations.
+This module contains reusable Matplotlib visualizations for
+EconomicStatistic records.
 
 Database queries and CLI logic should remain outside this module.
 """
@@ -14,10 +14,41 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
+from matplotlib.ticker import FuncFormatter, MaxNLocator
 
 
 # ============================================================
-# INTERNAL HELPERS
+# FORMATTERS
+# ============================================================
+
+def _format_usd(value: float, _position: int) -> str:
+    """Format USD values using K, M, B, and T suffixes."""
+
+    absolute = abs(value)
+
+    if absolute >= 1_000_000_000_000:
+        return f"${value / 1_000_000_000_000:.1f}T"
+
+    if absolute >= 1_000_000_000:
+        return f"${value / 1_000_000_000:.1f}B"
+
+    if absolute >= 1_000_000:
+        return f"${value / 1_000_000:.1f}M"
+
+    if absolute >= 1_000:
+        return f"${value / 1_000:.1f}K"
+
+    return f"${value:,.0f}"
+
+
+def _format_percentage(value: float, _position: int) -> str:
+    """Format a percentage axis."""
+
+    return f"{value:.1f}%"
+
+
+# ============================================================
+# DATA PREPARATION
 # ============================================================
 
 def _prepare_series(
@@ -25,27 +56,10 @@ def _prepare_series(
     value_field: str,
 ) -> tuple[list[int], list[float]]:
     """
-    Extract and prepare year/value pairs from economic statistics.
+    Extract and prepare year/value pairs.
 
-    Records with None values are ignored.
-
-    Parameters
-    ----------
-    data:
-        Sequence of EconomicStatistic objects.
-
-    value_field:
-        Name of the EconomicStatistic field to plot.
-
-    Returns
-    -------
-    tuple[list[int], list[float]]
-        Sorted years and corresponding values.
-
-    Raises
-    ------
-    ValueError
-        If no usable values exist for the requested field.
+    Records containing None for the requested field are ignored.
+    Results are sorted chronologically.
     """
 
     points: list[tuple[int, float]] = []
@@ -64,18 +78,32 @@ def _prepare_series(
             )
         )
 
-    points.sort(key=lambda point: point[0])
+    points.sort(
+        key=lambda point: point[0]
+    )
 
     if not points:
         raise ValueError(
-            f"No usable data available for '{value_field}'."
+            f"No usable data available for "
+            f"'{value_field}'."
         )
 
-    years = [point[0] for point in points]
-    values = [point[1] for point in points]
+    years = [
+        point[0]
+        for point in points
+    ]
+
+    values = [
+        point[1]
+        for point in points
+    ]
 
     return years, values
 
+
+# ============================================================
+# GENERIC TIME-SERIES PLOT
+# ============================================================
 
 def _plot_time_series(
     data: Sequence[Any],
@@ -87,12 +115,11 @@ def _plot_time_series(
     show: bool = True,
     figsize: tuple[float, float] = (10, 6),
     marker: str = "o",
+    formatter: FuncFormatter | None = None,
+    zero_line: bool = False,
 ) -> Figure:
     """
-    Generic economic-statistic time-series plot.
-
-    This function is intentionally private. Public functions such as
-    plot_gdp() and plot_gni() provide the domain-specific interface.
+    Create a generic economic time-series plot.
     """
 
     years, values = _prepare_series(
@@ -111,20 +138,77 @@ def _plot_time_series(
         linewidth=2,
     )
 
+    # --------------------------------------------------------
+    # Title
+    # --------------------------------------------------------
+
     if country_name:
         ax.set_title(
             f"{country_name} — {title}",
+            fontsize=14,
+            fontweight="bold",
         )
     else:
-        ax.set_title(title)
+        ax.set_title(
+            title,
+            fontsize=14,
+            fontweight="bold",
+        )
 
-    ax.set_xlabel("Year")
-    ax.set_ylabel(ylabel)
+    # --------------------------------------------------------
+    # Labels
+    # --------------------------------------------------------
+
+    ax.set_xlabel(
+        "Year",
+        fontsize=11,
+    )
+
+    ax.set_ylabel(
+        ylabel,
+        fontsize=11,
+    )
+
+    # --------------------------------------------------------
+    # X-axis
+    # --------------------------------------------------------
+
+    ax.xaxis.set_major_locator(
+        MaxNLocator(integer=True)
+    )
+
+    # --------------------------------------------------------
+    # Y-axis formatter
+    # --------------------------------------------------------
+
+    if formatter is not None:
+        ax.yaxis.set_major_formatter(
+            formatter
+        )
+
+    # --------------------------------------------------------
+    # Zero reference line
+    # --------------------------------------------------------
+
+    if zero_line:
+        ax.axhline(
+            0,
+            linewidth=1,
+            linestyle="--",
+        )
+
+    # --------------------------------------------------------
+    # Grid
+    # --------------------------------------------------------
 
     ax.grid(
         True,
         alpha=0.3,
     )
+
+    # --------------------------------------------------------
+    # Layout
+    # --------------------------------------------------------
 
     fig.tight_layout()
 
@@ -132,18 +216,6 @@ def _plot_time_series(
         plt.show()
 
     return fig
-
-
-def _format_billions(value: float) -> str:
-    """Format a USD value as billions."""
-
-    return f"${value / 1_000_000_000:.2f}B"
-
-
-def _format_millions(value: float) -> str:
-    """Format a USD value as millions."""
-
-    return f"${value / 1_000_000:.2f}M"
 
 
 # ============================================================
@@ -157,23 +229,7 @@ def plot_gdp(
     show: bool = True,
     figsize: tuple[float, float] = (10, 6),
 ) -> Figure:
-    """
-    Plot GDP in USD over time.
-
-    Parameters
-    ----------
-    data:
-        EconomicStatistic records for a country.
-
-    country_name:
-        Optional country name used in the chart title.
-
-    show:
-        Display the figure immediately.
-
-    figsize:
-        Matplotlib figure dimensions.
-    """
+    """Plot GDP in USD over time."""
 
     return _plot_time_series(
         data,
@@ -183,6 +239,7 @@ def plot_gdp(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -207,6 +264,7 @@ def plot_gdp_per_capita(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -231,6 +289,7 @@ def plot_gdp_ppp(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -255,6 +314,7 @@ def plot_gdp_per_capita_ppp(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -279,6 +339,10 @@ def plot_gdp_growth(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(
+            _format_percentage
+        ),
+        zero_line=True,
     )
 
 
@@ -303,6 +367,7 @@ def plot_gni(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -327,6 +392,7 @@ def plot_gni_per_capita(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -351,6 +417,7 @@ def plot_gni_per_capita_ppp(
         country_name=country_name,
         show=show,
         figsize=figsize,
+        formatter=FuncFormatter(_format_usd),
     )
 
 
@@ -366,17 +433,6 @@ def save_figure(
 ) -> None:
     """
     Save a generated economic-statistics figure.
-
-    Parameters
-    ----------
-    figure:
-        Matplotlib Figure returned by one of the plotting functions.
-
-    filepath:
-        Destination path.
-
-    dpi:
-        Resolution of the saved image.
     """
 
     figure.savefig(
