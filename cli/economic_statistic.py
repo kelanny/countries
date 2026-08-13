@@ -1,0 +1,456 @@
+"""Click CLI for economic statistics."""
+
+import click
+
+from database.db import get_session
+
+from queries.economic_statistic_queries import (
+    create_economic_statistic,
+    delete_economic_statistic,
+    get_by_country_name,
+    get_by_iso2,
+    get_by_iso3,
+    get_by_year,
+    get_economic_statistic,
+    get_latest_by_iso3,
+    list_economic_statistics,
+    update_economic_statistic,
+)
+
+
+# ============================================================
+# Helpers
+# ============================================================
+
+def boundary():
+    """Print a separator."""
+
+    click.echo("-" * 80)
+
+
+def display_statistic(statistic):
+    """Display a single economic statistic."""
+
+    click.echo(
+        f"ID: {statistic.id}\n"
+        f"Country ISO3: {statistic.country_iso3}\n"
+        f"Year: {statistic.year}\n"
+        f"GDP: {statistic.gdp_usd:,}\n"
+        f"GDP Per Capita: "
+        f"{statistic.gdp_per_capita_usd:,}\n"
+        f"GDP PPP: {statistic.gdp_ppp_usd:,}\n"
+        f"GDP Per Capita PPP: "
+        f"{statistic.gdp_per_capita_ppp_usd:,}\n"
+        f"GDP Growth: "
+        f"{statistic.gdp_growth_percent}%\n"
+        f"GNI: {statistic.gni_usd:,}\n"
+        f"GNI Per Capita: "
+        f"{statistic.gni_per_capita_usd:,}\n"
+        f"GNI Per Capita PPP: "
+        f"{statistic.gni_per_capita_ppp_usd:,}"
+    )
+
+
+def display_list(statistics):
+    """Display multiple statistics."""
+
+    if not statistics:
+        click.echo("No economic statistics found.")
+        return
+
+    for statistic in statistics:
+
+        click.echo(
+            f"{statistic.id:<6}"
+            f"{statistic.country_iso3:<8}"
+            f"{statistic.year:<8}"
+            f"{statistic.gdp_usd}"
+        )
+
+
+# ============================================================
+# COMMAND GROUP
+# ============================================================
+
+@click.group(name="economic-statistic")
+def economic_statistic():
+    """Manage country economic statistics."""
+    pass
+
+
+# ============================================================
+# CREATE
+# ============================================================
+
+@economic_statistic.command("create")
+@click.option("--iso3", required=True)
+@click.option("--year", required=True, type=int)
+@click.option("--gdp", type=float)
+@click.option("--gdp-per-capita", type=float)
+@click.option("--gdp-ppp", type=float)
+@click.option("--gdp-per-capita-ppp", type=float)
+@click.option("--gdp-growth", type=float)
+@click.option("--gni", type=float)
+@click.option("--gni-per-capita", type=float)
+@click.option("--gni-per-capita-ppp", type=float)
+def create(
+    iso3,
+    year,
+    gdp,
+    gdp_per_capita,
+    gdp_ppp,
+    gdp_per_capita_ppp,
+    gdp_growth,
+    gni,
+    gni_per_capita,
+    gni_per_capita_ppp,
+):
+    """Create an economic statistic."""
+
+    with get_session() as session:
+
+        try:
+
+            statistic = create_economic_statistic(
+                session,
+                country_iso3=iso3,
+                year=year,
+                gdp_usd=gdp,
+                gdp_per_capita_usd=gdp_per_capita,
+                gdp_ppp_usd=gdp_ppp,
+                gdp_per_capita_ppp_usd=(
+                    gdp_per_capita_ppp
+                ),
+                gdp_growth_percent=gdp_growth,
+                gni_usd=gni,
+                gni_per_capita_usd=gni_per_capita,
+                gni_per_capita_ppp_usd=(
+                    gni_per_capita_ppp
+                ),
+            )
+
+        except ValueError as exc:
+
+            raise click.ClickException(
+                str(exc)
+            )
+
+        click.echo(
+            f"Created economic statistic "
+            f"#{statistic.id}."
+        )
+
+
+# ============================================================
+# GET
+# ============================================================
+
+@economic_statistic.command("get")
+@click.argument("statistic_id", type=int)
+def get(statistic_id):
+    """Get an economic statistic by ID."""
+
+    with get_session() as session:
+
+        statistic = get_economic_statistic(
+            session,
+            statistic_id,
+        )
+
+        if statistic is None:
+
+            raise click.ClickException(
+                f"Economic statistic "
+                f"{statistic_id} not found."
+            )
+
+        display_statistic(statistic)
+
+
+# ============================================================
+# LIST
+# ============================================================
+
+@economic_statistic.command("list")
+@click.option(
+    "--limit",
+    type=int,
+    default=50,
+    show_default=True,
+)
+def list_command(limit):
+    """List economic statistics."""
+
+    with get_session() as session:
+
+        statistics = list_economic_statistics(
+            session,
+            limit=limit,
+        )
+
+        display_list(statistics)
+
+
+# ============================================================
+# BY COUNTRY NAME
+# ============================================================
+
+@economic_statistic.command("country")
+@click.argument("name")
+@click.option("--year", type=int)
+def country(name, year):
+    """Get statistics by country name."""
+
+    with get_session() as session:
+
+        result = get_by_country_name(
+            session,
+            name,
+            year,
+        )
+
+        if result is None:
+
+            raise click.ClickException(
+                f"No statistics found for "
+                f"country '{name}'."
+            )
+
+        if isinstance(result, list):
+
+            display_list(result)
+
+        else:
+
+            display_statistic(result)
+
+
+# ============================================================
+# BY ISO3
+# ============================================================
+
+@economic_statistic.command("iso3")
+@click.argument("iso3")
+@click.option("--year", type=int)
+def iso3(iso3, year):
+    """Get statistics by ISO3 country code."""
+
+    with get_session() as session:
+
+        result = get_by_iso3(
+            session,
+            iso3,
+            year,
+        )
+
+        if result is None:
+
+            raise click.ClickException(
+                f"No statistics found for "
+                f"ISO3 '{iso3.upper()}'."
+            )
+
+        if isinstance(result, list):
+
+            display_list(result)
+
+        else:
+
+            display_statistic(result)
+
+
+# ============================================================
+# BY ISO2
+# ============================================================
+
+@economic_statistic.command("iso2")
+@click.argument("iso2")
+@click.option("--year", type=int)
+def iso2(iso2, year):
+    """Get statistics by ISO2 country code."""
+
+    with get_session() as session:
+
+        result = get_by_iso2(
+            session,
+            iso2,
+            year,
+        )
+
+        if result is None:
+
+            raise click.ClickException(
+                f"No statistics found for "
+                f"ISO2 '{iso2.upper()}'."
+            )
+
+        if isinstance(result, list):
+
+            display_list(result)
+
+        else:
+
+            display_statistic(result)
+
+
+# ============================================================
+# BY YEAR
+# ============================================================
+
+@economic_statistic.command("year")
+@click.argument("year", type=int)
+def year(year):
+    """Get statistics for a year."""
+
+    with get_session() as session:
+
+        statistics = get_by_year(
+            session,
+            year,
+        )
+
+        if not statistics:
+
+            raise click.ClickException(
+                f"No statistics found for "
+                f"{year}."
+            )
+
+        display_list(statistics)
+
+
+# ============================================================
+# LATEST
+# ============================================================
+
+@economic_statistic.command("latest")
+@click.argument("iso3")
+def latest(iso3):
+    """Get the latest statistics for a country."""
+
+    with get_session() as session:
+
+        statistic = get_latest_by_iso3(
+            session,
+            iso3,
+        )
+
+        if statistic is None:
+
+            raise click.ClickException(
+                f"No statistics found for "
+                f"'{iso3.upper()}'."
+            )
+
+        display_statistic(statistic)
+
+
+# ============================================================
+# UPDATE
+# ============================================================
+
+@economic_statistic.command("update")
+@click.argument("statistic_id", type=int)
+@click.option("--year", type=int)
+@click.option("--gdp", type=float)
+@click.option("--gdp-per-capita", type=float)
+@click.option("--gdp-ppp", type=float)
+@click.option("--gdp-per-capita-ppp", type=float)
+@click.option("--gdp-growth", type=float)
+@click.option("--gni", type=float)
+@click.option("--gni-per-capita", type=float)
+@click.option("--gni-per-capita-ppp", type=float)
+def update(
+    statistic_id,
+    year,
+    gdp,
+    gdp_per_capita,
+    gdp_ppp,
+    gdp_per_capita_ppp,
+    gdp_growth,
+    gni,
+    gni_per_capita,
+    gni_per_capita_ppp,
+):
+    """Update an economic statistic."""
+
+    with get_session() as session:
+
+        statistic = update_economic_statistic(
+            session,
+            statistic_id,
+            year=year,
+            gdp_usd=gdp,
+            gdp_per_capita_usd=gdp_per_capita,
+            gdp_ppp_usd=gdp_ppp,
+            gdp_per_capita_ppp_usd=(
+                gdp_per_capita_ppp
+            ),
+            gdp_growth_percent=gdp_growth,
+            gni_usd=gni,
+            gni_per_capita_usd=gni_per_capita,
+            gni_per_capita_ppp_usd=(
+                gni_per_capita_ppp
+            ),
+        )
+
+        if statistic is None:
+
+            raise click.ClickException(
+                f"Economic statistic "
+                f"{statistic_id} not found."
+            )
+
+        click.echo(
+            f"Updated economic statistic "
+            f"#{statistic_id}."
+        )
+
+
+# ============================================================
+# DELETE
+# ============================================================
+
+@economic_statistic.command("delete")
+@click.argument("statistic_id", type=int)
+@click.option(
+    "--yes",
+    is_flag=True,
+    help="Skip confirmation.",
+)
+def delete(statistic_id, yes):
+    """Delete an economic statistic."""
+
+    with get_session() as session:
+
+        statistic = get_economic_statistic(
+            session,
+            statistic_id,
+        )
+
+        if statistic is None:
+
+            raise click.ClickException(
+                f"Economic statistic "
+                f"{statistic_id} not found."
+            )
+
+        if not yes:
+
+            click.confirm(
+                f"Delete economic statistic "
+                f"#{statistic_id} "
+                f"({statistic.country_iso3}, "
+                f"{statistic.year})?",
+                abort=True,
+            )
+
+        delete_economic_statistic(
+            session,
+            statistic_id,
+        )
+
+        click.echo(
+            f"Deleted economic statistic "
+            f"#{statistic_id}."
+        )

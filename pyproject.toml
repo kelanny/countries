@@ -1,0 +1,2 @@
+[project.scripts]
+countries = "cli.main:cli"
