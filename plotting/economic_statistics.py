@@ -741,6 +741,109 @@ def plot_compare_gni(
 
 
 # ============================================================
+# RANKING PLOT
+# ============================================================
+
+def plot_ranking(
+    data,
+    *,
+    formatter_type: str,
+    metric: str,
+    title: str,
+    xlabel: str,
+    show: bool = True,
+    figsize: tuple[float, float] = (11, 8),
+) -> Figure:
+    """Plot a horizontal economic ranking."""
+
+    if not data:
+        raise ValueError(
+            "No ranking data available."
+        )
+
+    countries = []
+    values = []
+
+    for statistic, country_name, iso3 in data:
+
+        value = getattr(
+            statistic,
+            metric,
+            None,
+        )
+
+        if value is None:
+            continue
+
+        countries.append(country_name)
+        values.append(float(value))
+
+    if not values:
+        raise ValueError(
+            f"No usable values found for '{metric}'."
+        )
+
+    fig, ax = plt.subplots(
+        figsize=figsize
+    )
+
+    positions = range(len(countries))
+
+    ax.barh(
+        list(positions),
+        values,
+    )
+
+    ax.set_yticks(
+        list(positions)
+    )
+
+    ax.set_yticklabels(
+        countries
+    )
+
+    ax.set_xlabel(xlabel)
+
+    ax.set_title(
+        title,
+        fontsize=14,
+        fontweight="bold",
+    )
+
+    # --------------------------------------------------------
+    # FORMAT VALUES
+    # --------------------------------------------------------
+    if formatter_type == "percentage":
+        formatter = FuncFormatter(_format_percentage)
+    else:
+        formatter = FuncFormatter(_format_usd)
+
+    ax.xaxis.set_major_formatter(formatter)
+
+#    if metric == "gdp_growth_percent":
+#        ax.xaxis.set_major_formatter(
+#            FuncFormatter(_format_percentage)
+#        )
+#    else:
+#        ax.xaxis.set_major_formatter(
+#            FuncFormatter(_format_usd)
+#        )
+
+    ax.invert_yaxis()
+
+    ax.grid(
+        axis="x",
+        alpha=0.3,
+    )
+
+    fig.tight_layout()
+
+    if show:
+        plt.show()
+
+    return fig
+
+# ============================================================
 # SAVE FIGURE
 # ============================================================
 

@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from models.region import Region
+from models.subregion import SubRegion
 from models.country import Country
 from models.economic_statistic import EconomicStatistic
 
@@ -386,3 +388,136 @@ def delete_economic_statistic(
     session.commit()
 
     return True
+
+
+# ============================================================
+# ECONOMIC RANKING
+# ============================================================
+
+def get_economic_ranking(
+    session: Session,
+    *,
+    year: int,
+    metric: str,
+    region: str | None = None,
+    subregion: str | None = None,
+    limit: int | None = None,
+    descending: bool = True,
+):
+    """
+    Get countries ranked by an economic metric.
+
+    Parameters
+    ----------
+    year:
+        Year to rank.
+
+    metric:
+        EconomicStatistic field to rank by.
+
+    region:
+        Optional region name.
+
+    subregion:
+        Optional subregion name.
+
+    limit:
+        Optional number of countries to return.
+
+    descending:
+        Rank highest-to-lowest when True.
+    """
+
+    allowed_metrics = {
+        "gdp_usd",
+        "gdp_per_capita_usd",
+        "gdp_ppp_usd",
+        "gdp_per_capita_ppp_usd",
+        "gdp_growth_percent",
+        "gni_usd",
+        "gni_per_capita_usd",
+        "gni_per_capita_ppp_usd",
+    }
+
+    if metric not in allowed_metrics:
+        raise ValueError(
+            f"Invalid economic metric: '{metric}'. "
+            f"Allowed metrics: "
+            f"{', '.join(sorted(allowed_metrics))}"
+        )
+
+    metric_column = getattr(
+        EconomicStatistic,
+        metric,
+    )
+
+    stmt = (
+        select(
+            EconomicStatistic,
+            Country.name.label("country_name"),
+            Country.iso3.label("iso3"),
+        )
+        .join(
+            Country,
+            Country.iso3 == EconomicStatistic.country_iso3,
+        )
+        .where(
+            EconomicStatistic.year == year,
+            metric_column.is_not(None),
+        )
+    )
+
+    # --------------------------------------------------------
+    # REGION FILTER
+    # --------------------------------------------------------
+
+    if region is not None:
+        stmt = (
+            stmt
+            .join(
+                Country.subregion
+            )
+            .join(
+                SubRegion.region
+            )
+            .where(
+                Region.name == region.strip()
+            )
+        )
+
+    # --------------------------------------------------------
+    # SUBREGION FILTER
+    # --------------------------------------------------------
+
+    elif subregion is not None:
+        stmt = (
+            stmt
+            .join(
+                Country.subregion
+            )
+            .where(
+                SubRegion.name == subregion.strip()
+            )
+        )
+
+    # --------------------------------------------------------
+    # ORDER
+    # --------------------------------------------------------
+
+    if descending:
+        stmt = stmt.order_by(
+            metric_column.desc()
+        )
+    else:
+        stmt = stmt.order_by(
+            metric_column.asc()
+        )
+
+    # --------------------------------------------------------
+    # LIMIT
+    # --------------------------------------------------------
+
+    if limit is not None:
+        stmt = stmt.limit(limit)
+
+    return session.execute(stmt).all()

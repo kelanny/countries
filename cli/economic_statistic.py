@@ -9,6 +9,7 @@ import click
 from database.db import get_session
 
 from plotting.economic_statistics import (
+    plot_ranking,
     plot_compare_gdp,
     plot_compare_gdp_growth,
     plot_compare_gdp_per_capita,
@@ -26,6 +27,7 @@ from plotting.economic_statistics import (
 )
 
 from queries.economic_statistic_queries import (
+    get_economic_ranking,
     create_economic_statistic,
     delete_economic_statistic,
     get_by_country_name,
@@ -553,7 +555,56 @@ def _get_comparison_data(
     return statistics
 
 
-
+RANKING_CONFIG = {
+    "gdp": {
+        "metric": "gdp_usd",
+        "title": "GDP Ranking",
+        "xlabel": "GDP (USD)",
+        "formatter": "usd",
+    },
+    "gdp-per-capita": {
+        "metric": "gdp_per_capita_usd",
+        "title": "GDP Per Capita Ranking",
+        "xlabel": "GDP Per Capita (USD)",
+        "formatter": "usd",
+    },
+    "gdp-ppp": {
+        "metric": "gdp_ppp_usd",
+        "title": "GDP PPP Ranking",
+        "xlabel": "GDP PPP (USD)",
+        "formatter": "usd",
+    },
+    "gdp-per-capita-ppp": {
+        "metric": "gdp_per_capita_ppp_usd",
+        "title": "GDP Per Capita PPP Ranking",
+        "xlabel": "GDP Per Capita PPP (USD)",
+        "formatter": "usd",
+    },
+    "gdp-growth": {
+        "metric": "gdp_growth_percent",
+        "title": "GDP Growth Ranking",
+        "xlabel": "GDP Growth (%)",
+        "formatter": "percentage",
+    },
+    "gni": {
+        "metric": "gni_usd",
+        "title": "GNI Ranking",
+        "xlabel": "GNI (USD)",
+        "formatter": "usd",
+    },
+    "gni-per-capita": {
+        "metric": "gni_per_capita_usd",
+        "title": "GNI Per Capita Ranking",
+        "xlabel": "GNI Per Capita (USD)",
+        "formatter": "usd",
+    },
+    "gni-per-capita-ppp": {
+        "metric": "gni_per_capita_ppp_usd",
+        "title": "GNI Per Capita PPP Ranking",
+        "xlabel": "GNI Per Capita PPP (USD)",
+        "formatter": "usd",
+    },
+}
 
 
 def _handle_plot(
@@ -643,6 +694,90 @@ def _handle_comparison_plot(
         )
 
 
+def _handle_ranking_plot(
+    *,
+    metric: str,
+    title: str,
+    xlabel: str,
+    year: int,
+    region: str | None,
+    subregion: str | None,
+    limit: int,
+    bottom: bool,
+    save: str | None,
+    dpi: int,
+    formatter_type: str,
+):
+    """Fetch and plot an economic ranking."""
+
+    if region and subregion:
+        raise click.ClickException(
+            "Use either --region or --subregion, "
+            "not both."
+        )
+
+    with get_session() as session:
+
+        rankings = get_economic_ranking(
+            session,
+            year=year,
+            metric=metric,
+            region=region,
+            subregion=subregion,
+            limit=limit,
+            descending=not bottom,
+        )
+
+    if not rankings:
+        raise click.ClickException(
+            "No economic data found for "
+            "the requested filters."
+        )
+
+
+    # Build a contextual title.
+    context = []
+
+    if subregion:
+        context.append(subregion)
+
+    elif region:
+        context.append(region)
+
+    context.append(str(year))
+
+    full_title = (
+        f"{title} — "
+        f"{' — '.join(context)}"
+    )
+
+    figure = plot_ranking(
+        rankings,
+        metric=metric,
+        title=full_title,
+        xlabel=xlabel,
+        formatter_type=formatter_type,
+        show=save is None,
+    )
+
+    if save:
+
+        filepath = Path(save)
+
+        filepath.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        save_figure(
+            figure,
+            str(filepath),
+            dpi=dpi,
+        )
+
+        click.echo(
+            f"Plot saved to: {filepath}"
+        )
 
 # ============================================================
 # COMMON PLOT OPTIONS
@@ -720,6 +855,62 @@ def comparison_plot_options(function):
         "--countries",
         required=True,
         help="Comma-separated ISO3 country codes.",
+    )(function)
+
+    return function
+
+
+def ranking_options(function):
+    """Apply common ranking options."""
+
+    function = click.option(
+        "--bottom",
+        is_flag=True,
+        help="Rank from lowest to highest.",
+    )(function)
+
+    function = click.option(
+        "--limit",
+        type=click.IntRange(min=1),
+        default=10,
+        show_default=True,
+        help="Number of countries to display.",
+    )(function)
+
+    function = click.option(
+        "--subregion",
+        type=str,
+        help="Filter by subregion.",
+    )(function)
+
+    function = click.option(
+        "--region",
+        type=str,
+        help="Filter by region.",
+    )(function)
+
+    function = click.option(
+        "--year",
+        type=int,
+        required=True,
+        help="Year to rank.",
+    )(function)
+
+    function = click.option(
+        "--save",
+        type=click.Path(
+            dir_okay=False,
+            writable=True,
+        ),
+        help="Save the plot instead of displaying it.",
+    )(function)
+
+    function = click.option(
+        "--dpi",
+        type=int,
+        default=300,
+        show_default=True,
+        help="Resolution when saving.",
     )(function)
 
     return function
@@ -1046,6 +1237,78 @@ def compare_gni(
         end_year=end_year,
         save=save,
         dpi=dpi,
+    )
+
+@plot.command("gdp-ranking")
+@ranking_options
+def gdp_ranking(
+    year,
+    region,
+    subregion,
+    limit,
+    bottom,
+    save,
+    dpi,
+):
+    """Rank countries by GDP."""
+
+    _handle_ranking_plot(
+        metric="gdp_usd",
+        title=f"GDP Ranking — {year}",
+        xlabel="GDP (USD)",
+        year=year,
+        region=region,
+        subregion=subregion,
+        limit=limit,
+        bottom=bottom,
+        save=save,
+        dpi=dpi,
+    )
+
+
+def create_ranking_command(
+    command_name: str,
+    config: dict,
+):
+    """Create a ranking Click command."""
+
+    @plot.command(command_name)
+    @ranking_options
+    def ranking_command(
+        year,
+        region,
+        subregion,
+        limit,
+        bottom,
+        save,
+        dpi,
+    ):
+        """Display an economic ranking."""
+
+        _handle_ranking_plot(
+            metric=config["metric"],
+            title=config["title"],
+            xlabel=config["xlabel"],
+            formatter_type=config["formatter"],
+            year=year,
+            region=region,
+            subregion=subregion,
+            limit=limit,
+            bottom=bottom,
+            save=save,
+            dpi=dpi,
+        )
+
+    ranking_command.__name__ = (
+        f"{command_name.replace('-', '_')}_ranking"
+    )
+
+    return ranking_command
+
+for command_name, config in RANKING_CONFIG.items():
+    create_ranking_command(
+        command_name=f"{command_name}-ranking",
+        config=config,
     )
 
 

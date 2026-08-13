@@ -5,7 +5,7 @@ from __future__ import annotations
 import click
 
 from .region import region
-#from .subregion import subregion
+from .subregion import subregion
 #from .currency import currency
 #from .language import language
 #from .timezone import timezone
@@ -23,7 +23,7 @@ def cli() -> None:
 
 
 cli.add_command(region)
-#cli.add_command(subregion)
+cli.add_command(subregion)
 #cli.add_command(currency)
 #cli.add_command(language)
 #cli.add_command(timezone)
