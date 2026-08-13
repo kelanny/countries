@@ -9,6 +9,11 @@ import click
 from database.db import get_session
 
 from plotting.economic_statistics import (
+    plot_compare_gdp,
+    plot_compare_gdp_growth,
+    plot_compare_gdp_per_capita,
+    plot_compare_gdp_ppp,
+    plot_compare_gni,
     plot_gdp,
     plot_gdp_growth,
     plot_gdp_per_capita,
@@ -26,13 +31,13 @@ from queries.economic_statistic_queries import (
     get_by_country_name,
     get_by_iso2,
     get_by_iso3,
+    get_by_iso3_codes,
     get_by_year,
     get_economic_statistic,
     get_latest_by_iso3,
     list_economic_statistics,
     update_economic_statistic,
 )
-
 
 # ============================================================
 # HELPERS
@@ -501,6 +506,56 @@ def _get_plot_data(
     return statistics
 
 
+def _get_comparison_data(
+    countries: str,
+    start_year: int | None,
+    end_year: int | None,
+):
+    """Fetch economic statistics for multiple countries."""
+
+    iso3_codes = [
+        code.strip().upper()
+        for code in countries.split(",")
+        if code.strip()
+    ]
+
+    if not iso3_codes:
+        raise click.ClickException(
+            "At least one ISO3 country code is required."
+        )
+
+    if len(iso3_codes) < 2:
+        raise click.ClickException(
+            "Comparison requires at least two countries."
+        )
+
+    if (
+        start_year is not None
+        and end_year is not None
+        and start_year > end_year
+    ):
+        raise click.ClickException(
+            "Start year cannot be greater than end year."
+        )
+
+    with get_session() as session:
+        statistics = get_by_iso3_codes(
+            session,
+            iso3_codes,
+        )
+
+    if not statistics:
+        raise click.ClickException(
+            "No economic statistics found "
+            "for the requested countries."
+        )
+
+    return statistics
+
+
+
+
+
 def _handle_plot(
     plot_function,
     *,
@@ -543,6 +598,50 @@ def _handle_plot(
         click.echo(
             f"Plot saved to: {filepath}"
         )
+
+
+def _handle_comparison_plot(
+    plot_function,
+    *,
+    countries: str,
+    start_year: int | None,
+    end_year: int | None,
+    save: str | None,
+    dpi: int,
+):
+    """Common handler for comparison plots."""
+
+    statistics = _get_comparison_data(
+        countries,
+        start_year,
+        end_year,
+    )
+
+    figure = plot_function(
+        statistics,
+        start_year=start_year,
+        end_year=end_year,
+        show=save is None,
+    )
+
+    if save:
+        filepath = Path(save)
+
+        filepath.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        save_figure(
+            figure,
+            str(filepath),
+            dpi=dpi,
+        )
+
+        click.echo(
+            f"Plot saved to: {filepath}"
+        )
+
 
 
 # ============================================================
@@ -589,6 +688,41 @@ def plot_options(function):
 
     return function
 
+def comparison_plot_options(function):
+    """Apply common comparison plotting options."""
+
+    function = click.option(
+        "--dpi",
+        type=int,
+        default=300,
+        show_default=True,
+    )(function)
+
+    function = click.option(
+        "--save",
+        type=click.Path(
+            dir_okay=False,
+            writable=True,
+        ),
+    )(function)
+
+    function = click.option(
+        "--end-year",
+        type=int,
+    )(function)
+
+    function = click.option(
+        "--start-year",
+        type=int,
+    )(function)
+
+    function = click.option(
+        "--countries",
+        required=True,
+        help="Comma-separated ISO3 country codes.",
+    )(function)
+
+    return function
 
 # ============================================================
 # GDP PLOT
@@ -788,3 +922,130 @@ def plot_gni_per_capita_ppp_command(
         save=save,
         dpi=dpi,
     )
+
+
+# ============================================================
+# COMPARE GDP
+# ============================================================
+
+@plot.command("compare-gdp")
+@comparison_plot_options
+def compare_gdp(
+    countries,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Compare GDP across countries."""
+
+    _handle_comparison_plot(
+        plot_compare_gdp,
+        countries=countries,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# COMPARE GDP PER CAPITA
+# ============================================================
+
+@plot.command("compare-gdp-per-capita")
+@comparison_plot_options
+def compare_gdp_per_capita(
+    countries,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Compare GDP per capita across countries."""
+
+    _handle_comparison_plot(
+        plot_compare_gdp_per_capita,
+        countries=countries,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# COMPARE GDP GROWTH
+# ============================================================
+
+@plot.command("compare-gdp-growth")
+@comparison_plot_options
+def compare_gdp_growth(
+    countries,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Compare GDP growth across countries."""
+
+    _handle_comparison_plot(
+        plot_compare_gdp_growth,
+        countries=countries,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# COMPARE GDP PPP
+# ============================================================
+
+@plot.command("compare-gdp-ppp")
+@comparison_plot_options
+def compare_gdp_ppp(
+    countries,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Compare GDP at PPP across countries."""
+
+    _handle_comparison_plot(
+        plot_compare_gdp_ppp,
+        countries=countries,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+
+# ============================================================
+# COMPARE GNI
+# ============================================================
+
+@plot.command("compare-gni")
+@comparison_plot_options
+def compare_gni(
+    countries,
+    start_year,
+    end_year,
+    save,
+    dpi,
+):
+    """Compare GNI across countries."""
+
+    _handle_comparison_plot(
+        plot_compare_gni,
+        countries=countries,
+        start_year=start_year,
+        end_year=end_year,
+        save=save,
+        dpi=dpi,
+    )
+
+

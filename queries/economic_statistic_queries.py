@@ -188,6 +188,41 @@ def get_latest_by_iso3(
 
 
 # ============================================================
+# GET BY MULTIPLE ISO3 CODES
+# ============================================================
+
+def get_by_iso3_codes(
+    session: Session,
+    iso3_codes: list[str],
+) -> list[EconomicStatistic]:
+    """Get economic statistics for multiple countries."""
+
+    codes = [
+        code.strip().upper()
+        for code in iso3_codes
+        if code.strip()
+    ]
+
+    if not codes:
+        return []
+
+    stmt = (
+        select(EconomicStatistic)
+        .where(
+            EconomicStatistic.country_iso3.in_(codes)
+        )
+        .order_by(
+            EconomicStatistic.year.asc(),
+            EconomicStatistic.country_iso3.asc(),
+        )
+    )
+
+    return list(
+        session.scalars(stmt).all()
+    )
+
+
+# ============================================================
 # LIST
 # ============================================================
 

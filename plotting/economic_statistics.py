@@ -218,6 +218,197 @@ def _plot_time_series(
     return fig
 
 
+
+# ============================================================
+# MULTI-COUNTRY DATA PREPARATION
+# ============================================================
+
+def _prepare_comparison_series(
+    data: Sequence[Any],
+    value_field: str,
+) -> dict[str, tuple[list[int], list[float]]]:
+    """
+    Prepare time-series data grouped by country ISO3.
+    """
+
+    grouped: dict[str, list[tuple[int, float]]] = {}
+
+    for record in data:
+        iso3 = getattr(
+            record,
+            "country_iso3",
+            None,
+        )
+
+        year = getattr(
+            record,
+            "year",
+            None,
+        )
+
+        value = getattr(
+            record,
+            value_field,
+            None,
+        )
+
+        if (
+            iso3 is None
+            or year is None
+            or value is None
+        ):
+            continue
+
+        grouped.setdefault(
+            iso3,
+            [],
+        ).append(
+            (
+                int(year),
+                float(value),
+            )
+        )
+
+    result = {}
+
+    for iso3, points in grouped.items():
+
+        points.sort(
+            key=lambda point: point[0]
+        )
+
+        result[iso3] = (
+            [point[0] for point in points],
+            [point[1] for point in points],
+        )
+
+    if not result:
+        raise ValueError(
+            f"No usable data available "
+            f"for '{value_field}'."
+        )
+
+    return result
+
+
+# ============================================================
+# GENERIC COMPARISON PLOT
+# ============================================================
+
+def _plot_comparison(
+    data: Sequence[Any],
+    *,
+    value_field: str,
+    title: str,
+    ylabel: str,
+    formatter: FuncFormatter | None = None,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    show: bool = True,
+    figsize: tuple[float, float] = (11, 7),
+    zero_line: bool = False,
+) -> Figure:
+    """
+    Plot an economic indicator for multiple countries.
+    """
+
+    grouped = _prepare_comparison_series(
+        data,
+        value_field,
+    )
+
+    fig, ax = plt.subplots(
+        figsize=figsize,
+    )
+
+    for iso3, (years, values) in grouped.items():
+
+        filtered = [
+            (year, value)
+            for year, value in zip(
+                years,
+                values,
+            )
+            if (
+                start_year is None
+                or year >= start_year
+            )
+            and (
+                end_year is None
+                or year <= end_year
+            )
+        ]
+
+        if not filtered:
+            continue
+
+        plot_years = [
+            point[0]
+            for point in filtered
+        ]
+
+        plot_values = [
+            point[1]
+            for point in filtered
+        ]
+
+        ax.plot(
+            plot_years,
+            plot_values,
+            marker="o",
+            linewidth=2,
+            label=iso3,
+        )
+
+    ax.set_title(
+        title,
+        fontsize=14,
+        fontweight="bold",
+    )
+
+    ax.set_xlabel(
+        "Year",
+        fontsize=11,
+    )
+
+    ax.set_ylabel(
+        ylabel,
+        fontsize=11,
+    )
+
+    ax.xaxis.set_major_locator(
+        MaxNLocator(integer=True)
+    )
+
+    if formatter is not None:
+        ax.yaxis.set_major_formatter(
+            formatter
+        )
+
+    if zero_line:
+        ax.axhline(
+            0,
+            linewidth=1,
+            linestyle="--",
+        )
+
+    ax.grid(
+        True,
+        alpha=0.3,
+    )
+
+    ax.legend(
+        title="Country",
+    )
+
+    fig.tight_layout()
+
+    if show:
+        plt.show()
+
+    return fig
+
+
 # ============================================================
 # GDP
 # ============================================================
@@ -418,6 +609,134 @@ def plot_gni_per_capita_ppp(
         show=show,
         figsize=figsize,
         formatter=FuncFormatter(_format_usd),
+    )
+
+
+# ============================================================
+# COMPARE GDP
+# ============================================================
+
+def plot_compare_gdp(
+    data: Sequence[Any],
+    *,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    show: bool = True,
+) -> Figure:
+    """Compare GDP across countries."""
+
+    return _plot_comparison(
+        data,
+        value_field="gdp_usd",
+        title="GDP Comparison",
+        ylabel="GDP (USD)",
+        formatter=FuncFormatter(_format_usd),
+        start_year=start_year,
+        end_year=end_year,
+        show=show,
+    )
+
+
+# ============================================================
+# COMPARE GDP PER CAPITA
+# ============================================================
+
+def plot_compare_gdp_per_capita(
+    data: Sequence[Any],
+    *,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    show: bool = True,
+) -> Figure:
+    """Compare GDP per capita across countries."""
+
+    return _plot_comparison(
+        data,
+        value_field="gdp_per_capita_usd",
+        title="GDP Per Capita Comparison",
+        ylabel="GDP Per Capita (USD)",
+        formatter=FuncFormatter(_format_usd),
+        start_year=start_year,
+        end_year=end_year,
+        show=show,
+    )
+
+
+# ============================================================
+# COMPARE GDP GROWTH
+# ============================================================
+
+def plot_compare_gdp_growth(
+    data: Sequence[Any],
+    *,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    show: bool = True,
+) -> Figure:
+    """Compare GDP growth across countries."""
+
+    return _plot_comparison(
+        data,
+        value_field="gdp_growth_percent",
+        title="GDP Growth Comparison",
+        ylabel="GDP Growth (%)",
+        formatter=FuncFormatter(
+            _format_percentage
+        ),
+        start_year=start_year,
+        end_year=end_year,
+        show=show,
+        zero_line=True,
+    )
+
+
+# ============================================================
+# COMPARE GDP PPP
+# ============================================================
+
+def plot_compare_gdp_ppp(
+    data: Sequence[Any],
+    *,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    show: bool = True,
+) -> Figure:
+    """Compare GDP at PPP across countries."""
+
+    return _plot_comparison(
+        data,
+        value_field="gdp_ppp_usd",
+        title="GDP at PPP Comparison",
+        ylabel="GDP PPP (USD)",
+        formatter=FuncFormatter(_format_usd),
+        start_year=start_year,
+        end_year=end_year,
+        show=show,
+    )
+
+
+# ============================================================
+# COMPARE GNI
+# ============================================================
+
+def plot_compare_gni(
+    data: Sequence[Any],
+    *,
+    start_year: int | None = None,
+    end_year: int | None = None,
+    show: bool = True,
+) -> Figure:
+    """Compare GNI across countries."""
+
+    return _plot_comparison(
+        data,
+        value_field="gni_usd",
+        title="GNI Comparison",
+        ylabel="GNI (USD)",
+        formatter=FuncFormatter(_format_usd),
+        start_year=start_year,
+        end_year=end_year,
+        show=show,
     )
 
 
